@@ -1,0 +1,186 @@
+import { memo, useEffect, useRef, useState } from "react";
+import maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { MAIN_STYLE, FALLBACK_STYLE } from "../lib/mapStyle";
+import { nearestOnRoute, metersPerPx, LL } from "../lib/geo";
+import { ROUTE_COLOR } from "../ui/shared.js";
+
+export const PEEK = 210;           // visible height of the collapsed bottom sheet (px)
+const CORRIDOR_PX = 110;           // how far from the route the camera may rest
+const PAD = { top: 84, bottom: PEEK + 24, left: 28, right: 28 };
+
+export type Focus = { kind: "bus" | "me" | "route"; id?: string; n: number } | null;
+
+const pinEl = (code: string, label: string, color: string) => {
+  const root = document.createElement("div");
+  root.innerHTML = `<button class="pin" aria-label="Bus ${label}"><span class="tag">${label}</span>
+    <svg width="38" height="46" viewBox="0 0 38 46"><path d="M19 2a16 16 0 0 1 16 16c0 11-16 26-16 26S3 29 3 18A16 16 0 0 1 19 2z" fill="${color}" stroke="#fff" stroke-width="2.5"/></svg>
+    <span class="code">${code}</span></button>`;
+  return root;
+};
+const dotEl = (cls: string, text?: string) => {
+  const d = document.createElement("div");
+  d.className = cls; if (text) d.textContent = text; return d;
+};
+
+type Props = { route: any; buses: any[]; pos: any; sel: string | null; onSelect: (id: string) => void; focus: Focus };
+
+function MapView({ route, buses, pos, sel, onSelect, focus }: Props) {
+  const box = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const [ready, setReady] = useState(false);
+  const [sv, setSv] = useState(0);   // bumps when the base style is swapped, so the route is redrawn
+  const lineRef = useRef<LL[]>([]);
+  const boundsRef = useRef<maplibregl.LngLatBounds | null>(null);
+  const fit = useRef<{ zoom: number; center: maplibregl.LngLat | null }>({ zoom: 0, center: null });
+  const pins = useRef(new Map<string, { m: maplibregl.Marker; el: HTMLElement; raf: number; at: LL }>());
+  const ends = useRef<maplibregl.Marker[]>([]);
+  const meM = useRef<maplibregl.Marker | null>(null);
+  const live = useRef({ buses, pos, onSelect });
+  live.current = { buses, pos, onSelect };
+
+  // ---- map + camera rules ---------------------------------------------------
+  useEffect(() => {
+    const map = new maplibregl.Map({
+      container: box.current!, style: MAIN_STYLE, center: [121.0, 14.55], zoom: 10,
+      attributionControl: false, dragRotate: false, pitchWithRotate: false, maxPitch: 0,
+      renderWorldCopies: false, fadeDuration: 0,
+    });
+    map.touchZoomRotate.disableRotation();
+    map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: "Route © OpenStreetMap" }), "bottom-left");
+    (window as any).__pitxMap = map;
+    // Route + pins must never depend on the base map: if the style can't load
+    // (offline, blocked, slow) switch once to plain OSM tiles and carry on.
+    let fell = false;
+    const fallback = () => {
+      if (fell || map.loaded()) return;
+      fell = true;
+      map.setStyle(FALLBACK_STYLE);
+      const ok = () => { if (map.isStyleLoaded()) { map.off("styledata", ok); setSv(v => v + 1); setReady(true); } };
+      map.on("styledata", ok); ok();
+    };
+    map.on("load", () => setReady(true));
+    map.on("error", fallback);
+    const t = setTimeout(fallback, 5000);
+
+    // Soft rails: pan and zoom freely, then glide back if the view rests away from the route.
+    map.on("moveend", () => {
+      const f = fit.current, c = map.getCenter();
+      if (!f.center) return;
+      if (map.getZoom() <= f.zoom + 0.05) {            // full-route view: keep it framed
+        if (Math.hypot(c.lng - f.center.lng, c.lat - f.center.lat) > 1e-5) map.easeTo({ center: f.center, duration: 300 });
+        return;
+      }
+      const n = nearestOnRoute(lineRef.current, [c.lng, c.lat]);
+      if (n && n.dist > CORRIDOR_PX * metersPerPx(map.getZoom(), c.lat))
+        map.easeTo({ center: n.lngLat, duration: 350 });
+    });
+
+    const ro = new ResizeObserver(() => {
+      map.resize();
+      const b = boundsRef.current; if (!b) return;
+      const cam = map.cameraForBounds(b, { padding: PAD });
+      if (!cam || cam.zoom == null) return;
+      const atMin = map.getZoom() <= fit.current.zoom + 0.05;
+      fit.current = { zoom: cam.zoom, center: maplibregl.LngLat.convert(cam.center as any) };
+      map.setMinZoom(cam.zoom);
+      if (atMin || map.getZoom() < cam.zoom) map.jumpTo({ center: fit.current.center!, zoom: cam.zoom });
+    });
+    ro.observe(box.current!);
+    mapRef.current = map;
+    return () => { clearTimeout(t); ro.disconnect(); map.remove(); mapRef.current = null; pins.current.clear(); };
+  }, []);
+
+  // ---- route line + start/end -------------------------------------------------
+  useEffect(() => {
+    const map = mapRef.current; if (!map || !ready) return;
+    const line: LL[] = (route.geo || []).map(([la, lo]: number[]) => [lo, la]);
+    lineRef.current = line;
+    const data: any = { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: line } };
+    const color = ROUTE_COLOR[route.code] || "#2563eb";
+    const src = map.getSource("route") as maplibregl.GeoJSONSource | undefined;
+    if (src) src.setData(data);
+    else {
+      map.addSource("route", { type: "geojson", data });
+      const before = map.getStyle().layers.find(l => l.type === "symbol")?.id;   // keep street names above the route
+      map.addLayer({ id: "route-casing", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#fff", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 5, 16, 15] } }, before);
+      map.addLayer({ id: "route-line", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": color, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3, 16, 9] } }, before);
+    }
+    map.setPaintProperty("route-line", "line-color", color);
+    ends.current.forEach(m => m.remove()); ends.current = [];
+    if (line.length < 2) return;
+    const startName = (route.name || "").split(" to ")[0] || "Start";
+    [[line[0], startName, "end-dot"], [line[line.length - 1], route.to_stop || "End", "end-dot end-dot-fill"]].forEach(([ll, name, cls]: any) => {
+      const el = dotEl(cls); el.style.setProperty("--c", color); el.setAttribute("title", name);
+      const tag = document.createElement("span"); tag.textContent = name; el.appendChild(tag);
+      ends.current.push(new maplibregl.Marker({ element: el }).setLngLat(ll).addTo(map));
+    });
+    const b = line.reduce((bb, c) => bb.extend(c), new maplibregl.LngLatBounds(line[0], line[0]));
+    boundsRef.current = b;
+    map.setMinZoom(0);
+    map.fitBounds(b, { padding: PAD, animate: false });
+    fit.current = { zoom: map.getZoom(), center: map.getCenter() };
+    map.setMinZoom(fit.current.zoom);
+  }, [ready, sv, route.code, route.geo]);
+
+  // ---- bus pins: update in place, glide between estimates ---------------------
+  useEffect(() => {
+    const map = mapRef.current; if (!map || !ready) return;
+    const seen = new Set<string>();
+    for (const b of buses) {
+      if (b.latitude == null || b.longitude == null) continue;
+      seen.add(b.trip_id);
+      const to: LL = [b.longitude, b.latitude];
+      let p = pins.current.get(b.trip_id);
+      if (!p) {
+        const el = pinEl(b.code, b.label, ROUTE_COLOR[b.code] || "#2563eb");
+        el.addEventListener("click", e => { e.stopPropagation(); live.current.onSelect(b.trip_id); });
+        const m = new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat(to).addTo(map);
+        p = { m, el, raf: 0, at: to }; pins.current.set(b.trip_id, p);
+      } else if (p.at[0] !== to[0] || p.at[1] !== to[1]) {
+        const from = p.at, t0 = performance.now(), cur = p; cancelAnimationFrame(cur.raf); cur.at = to;
+        const step = (t: number) => {
+          const k = Math.min(1, (t - t0) / 1200), e = 1 - Math.pow(1 - k, 3);
+          cur.m.setLngLat([from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e]);
+          if (k < 1) cur.raf = requestAnimationFrame(step);
+        };
+        cur.raf = requestAnimationFrame(step);
+      }
+      p.el.firstElementChild!.classList.toggle("sel", b.trip_id === sel);
+      p.el.style.zIndex = b.trip_id === sel ? "5" : "1";
+    }
+    pins.current.forEach((p, id) => { if (!seen.has(id)) { cancelAnimationFrame(p.raf); p.m.remove(); pins.current.delete(id); } });
+  }, [ready, buses, sel]);
+
+  // ---- my location (blue dot) -------------------------------------------------
+  useEffect(() => {
+    const map = mapRef.current; if (!map || !ready) return;
+    if (!pos || pos.lat == null) { meM.current?.remove(); meM.current = null; return; }
+    if (!meM.current) meM.current = new maplibregl.Marker({ element: dotEl("me-dot") }).setLngLat([pos.lon, pos.lat]).addTo(map);
+    else meM.current.setLngLat([pos.lon, pos.lat]);
+  }, [ready, pos]);
+
+  // ---- programmatic focus (stays inside the route corridor) -------------------
+  useEffect(() => {
+    const map = mapRef.current; if (!map || !ready || !focus) return;
+    let target: LL | null = null;
+    if (focus.kind === "bus") {
+      const b = live.current.buses.find(x => x.trip_id === focus.id);
+      if (b && b.latitude != null) target = [b.longitude, b.latitude];
+    } else if (focus.kind === "me") {
+      const p = live.current.pos; if (p && p.lat != null) target = [p.lon, p.lat];
+    } else if (boundsRef.current) {
+      map.fitBounds(boundsRef.current, { padding: PAD, duration: 500 }); return;
+    }
+    if (!target) return;
+    const zoom = Math.max(map.getZoom(), 14.5);
+    const n = nearestOnRoute(lineRef.current, target);
+    if (n && n.dist > CORRIDOR_PX * metersPerPx(zoom, target[1])) target = n.lngLat;
+    map.easeTo({ center: target, zoom, duration: 600 });
+  }, [focus?.n]);
+
+  return <div ref={box} style={{ position: "absolute", inset: 0 }} aria-label="Live route map" />;
+}
+export default memo(MapView);
