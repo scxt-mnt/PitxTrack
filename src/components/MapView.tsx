@@ -6,7 +6,7 @@ import { nearestOnRoute, bearingAt, metersPerPx, LL } from "../lib/geo";
 import { ROUTE_COLOR } from "../ui/shared.js";
 
 export const PEEK = 210;           // visible height of the collapsed bottom sheet (px)
-const CORRIDOR_PX = 110;           // how far from the route the camera may rest
+const CORRIDOR_PX = 260;           // minimum distance from the route the camera may rest (also scales with screen size)
 const PAD = { top: 84, bottom: PEEK + 24, left: 28, right: 28 };
 
 export type Focus = { kind: "bus" | "me" | "route"; id?: string; n: number } | null;
@@ -105,7 +105,10 @@ function MapView({ route, buses, pos, sel, onSelect, focus }: Props) {
     timer = window.setTimeout(() => { if (!settled) fallback(); }, 6000);
 
     // Soft rails: pan and zoom freely, then glide back if the view rests away from the route.
-    map.on("moveend", () => {
+    // Only reacts to the person's own pan/zoom (not to our own animations), and the corridor is
+    // wide, so zooming in and looking around the streets next to the route never feels stuck.
+    map.on("moveend", (ev: any) => {
+      if (!ev.originalEvent) return;
       const f = fit.current, c = map.getCenter();
       if (!f.center) return;
       if (map.getZoom() <= f.zoom + 0.05) {            // full-route view: keep it framed
@@ -113,7 +116,9 @@ function MapView({ route, buses, pos, sel, onSelect, focus }: Props) {
         return;
       }
       const n = nearestOnRoute(lineRef.current, [c.lng, c.lat]);
-      if (n && n.dist > CORRIDOR_PX * metersPerPx(map.getZoom(), c.lat))
+      const el = box.current;
+      const lim = Math.max(CORRIDOR_PX, el ? Math.min(el.clientWidth, el.clientHeight) * 0.9 : 0);
+      if (n && n.dist > lim * metersPerPx(map.getZoom(), c.lat))
         map.easeTo({ center: n.lngLat, duration: 350 });
     });
 
