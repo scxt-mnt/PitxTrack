@@ -15,9 +15,15 @@ button{font:inherit}
 @keyframes halo{0%{transform:scale(.6);opacity:.7}100%{transform:scale(1.4);opacity:0}}
 
 /* bus pins */
-.pin{position:relative;display:block;width:38px;height:46px;padding:0;border:0;background:none;cursor:pointer;transform-origin:50% 100%;transition:transform .18s}
+.pin{position:relative;display:block;width:38px;height:46px;padding:0;border:0;background:none;cursor:pointer;transform-origin:50% 100%;transition:transform .18s;animation:pin-in .45s cubic-bezier(.2,1.3,.4,1) backwards}
+.pin .ring{position:absolute;left:50%;bottom:3px;width:12px;height:12px;transform:translate(-50%,50%);pointer-events:none}
+.pin .ring::before,.pin .ring::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--c,#2563eb);box-shadow:0 0 0 1.5px rgba(255,255,255,.85);animation:breathe 2.4s ease-out infinite}
+.pin .ring::after{animation-delay:1.2s}
+.pin.sel .ring::before,.pin.sel .ring::after{animation-duration:1.3s}
+@keyframes breathe{0%{transform:scale(1);opacity:.45}70%{transform:scale(3.6);opacity:0}100%{transform:scale(3.6);opacity:0}}
+@keyframes pin-in{from{transform:translateY(-10px) scale(.55);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}
 .pin svg{display:block;filter:drop-shadow(0 2px 3px rgba(15,23,42,.3))}
-.pin .code{position:absolute;top:10px;left:0;right:0;text-align:center;font:700 11px/1 Inter,system-ui,sans-serif;color:#fff;pointer-events:none}
+.pin .glyph{position:absolute;left:0;right:0;top:9px;margin:auto;pointer-events:none;filter:none}
 .pin .tag{display:none;position:absolute;bottom:52px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;font:600 11px/1 Inter,system-ui,sans-serif;padding:5px 8px;border-radius:8px;white-space:nowrap}
 .pin.sel{transform:scale(1.25)}
 .pin.sel .tag{display:block}
@@ -32,4 +38,4 @@ button{font:inherit}
 .end-dot-fill{background:var(--c);border-color:#fff;box-shadow:0 0 0 2px var(--c)}
 .end-dot span{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#fff;border-radius:8px;padding:3px 7px;font:600 11px/1 Inter,system-ui,sans-serif;color:#0f172a;box-shadow:0 1px 3px rgba(15,23,42,.25)}
 
-@media (prefers-reduced-motion:reduce){.pulse,.pulse2,.me-dot::after{animation:none}.pin{transition:none}}
+@media (prefers-reduced-motion:reduce){.pulse,.pulse2,.me-dot::after,.pin .ring::before,.pin .ring::after{animation:none}.pin{transition:none;animation:none}}

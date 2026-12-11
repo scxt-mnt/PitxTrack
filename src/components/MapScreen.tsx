@@ -114,7 +114,7 @@ export default function MapScreen({ route, auto, snap, pos, locOn, requestLoc, t
               <li key={x.trip_id}>
                 <button onClick={() => pick(x.trip_id)} aria-pressed={on}
                   className={"w-full flex items-center gap-3 rounded-2xl px-2 py-3 text-left min-h-[64px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 " + (on ? "bg-slate-100" : "")}>
-                  <svg width="30" height="36" viewBox="0 0 38 46" aria-hidden="true"><path d="M19 2a16 16 0 0 1 16 16c0 11-16 26-16 26S3 29 3 18A16 16 0 0 1 19 2z" fill={c} /><text x="19" y="23" textAnchor="middle" fontSize="12" fontWeight="700" fill="#fff">{x.code}</text></svg>
+                  <svg width="30" height="36" viewBox="0 0 38 46" aria-hidden="true"><path d="M19 2a16 16 0 0 1 16 16c0 11-16 26-16 26S3 29 3 18A16 16 0 0 1 19 2z" fill={c} /><svg x="9" y="8" width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M6 2h12a4 4 0 0 1 4 4v10a2 2 0 0 1-2 2h-1.2v1.7a1.4 1.4 0 0 1-2.8 0V18H8v1.7a1.4 1.4 0 0 1-2.8 0V18H4a2 2 0 0 1-2-2V6a4 4 0 0 1 4-4z" /><rect x="4" y="5.5" width="16" height="4.2" rx="1.2" fill={c} /><circle cx="7.3" cy="14.2" r="1.1" fill={c} /><circle cx="16.7" cy="14.2" r="1.1" fill={c} /></svg></svg>
                   <span className="flex-1 min-w-0">
                     <span className="block text-lg font-semibold leading-tight truncate"><span style={{ color: c }}>{x.label}</span> <span className="text-slate-400 font-normal">→</span> {info.to_stop}</span>
                     <span className="block text-sm text-slate-500 truncate">

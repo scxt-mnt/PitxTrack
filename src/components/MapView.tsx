@@ -13,9 +13,11 @@ export type Focus = { kind: "bus" | "me" | "route"; id?: string; n: number } | n
 
 const pinEl = (code: string, label: string, color: string) => {
   const root = document.createElement("div");
-  root.innerHTML = `<button class="pin" aria-label="Bus ${label}"><span class="tag">${label}</span>
+  root.style.setProperty("--c", color);
+  root.innerHTML = `<button class="pin" aria-label="Bus ${label}"><span class="ring"></span>
+    <span class="tag">${label}</span>
     <svg width="38" height="46" viewBox="0 0 38 46"><path d="M19 2a16 16 0 0 1 16 16c0 11-16 26-16 26S3 29 3 18A16 16 0 0 1 19 2z" fill="${color}" stroke="#fff" stroke-width="2.5"/></svg>
-    <span class="code">${code}</span></button>`;
+    <svg class="glyph" width="20" height="20" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M6 2h12a4 4 0 0 1 4 4v10a2 2 0 0 1-2 2h-1.2v1.7a1.4 1.4 0 0 1-2.8 0V18H8v1.7a1.4 1.4 0 0 1-2.8 0V18H4a2 2 0 0 1-2-2V6a4 4 0 0 1 4-4z"/><rect x="4" y="5.5" width="16" height="4.2" rx="1.2" fill="var(--c)"/><circle cx="7.3" cy="14.2" r="1.1" fill="var(--c)"/><circle cx="16.7" cy="14.2" r="1.1" fill="var(--c)"/></svg></button>`;
   return root;
 };
 const dotEl = (cls: string, text?: string) => {
@@ -23,19 +25,24 @@ const dotEl = (cls: string, text?: string) => {
   d.className = cls; if (text) d.textContent = text; return d;
 };
 
+type Pin = { m: maplibregl.Marker; el: HTMLElement; raf: number; at: LL };
+
 type Props = { route: any; buses: any[]; pos: any; sel: string | null; onSelect: (id: string) => void; focus: Focus };
 
 function MapView({ route, buses, pos, sel, onSelect, focus }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [ready, setReady] = useState(false);
-  const [sv, setSv] = useState(0);   // bumps when the base style is swapped, so the route is redrawn
   const lineRef = useRef<LL[]>([]);
   const boundsRef = useRef<maplibregl.LngLatBounds | null>(null);
   const fit = useRef<{ zoom: number; center: maplibregl.LngLat | null }>({ zoom: 0, center: null });
-  const pins = useRef(new Map<string, { m: maplibregl.Marker; el: HTMLElement; raf: number; at: LL }>());
+  const pins = useRef(new Map<string, Pin>());
   const ends = useRef<maplibregl.Marker[]>([]);
   const meM = useRef<maplibregl.Marker | null>(null);
+  // The current route painter lives here so the map can repaint after a style
+  // swap without waiting for React (and without ever losing the line).
+  const drawRef = useRef<() => void>(() => {});
+  const dataRef = useRef<any>(null);
   const live = useRef({ buses, pos, onSelect });
   live.current = { buses, pos, onSelect };
 
@@ -49,19 +56,33 @@ function MapView({ route, buses, pos, sel, onSelect, focus }: Props) {
     map.touchZoomRotate.disableRotation();
     map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: "Route © OpenStreetMap" }), "bottom-left");
     (window as any).__pitxMap = map;
-    // Route + pins must never depend on the base map: if the style can't load
-    // (offline, blocked, slow) switch once to plain OSM tiles and carry on.
-    let fell = false;
+
+    // The base style may fail once (offline, blocked, slow). Fall back exactly
+    // once, and only before the first style has loaded: a tile error while
+    // zooming must never wipe the route layers.
+    let settled = false, fell = false, timer = 0;
+    const settle = () => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      setReady(true);
+    };
     const fallback = () => {
-      if (fell || map.loaded()) return;
+      if (settled || fell) return;
       fell = true;
       map.setStyle(FALLBACK_STYLE);
-      const ok = () => { if (map.isStyleLoaded()) { map.off("styledata", ok); setSv(v => v + 1); setReady(true); } };
-      map.on("styledata", ok); ok();
     };
-    map.on("load", () => setReady(true));
-    map.on("error", fallback);
-    const t = setTimeout(fallback, 5000);
+    map.on("load", settle);
+    // Every style load (initial or fallback) repaints the route immediately.
+    map.on("style.load", () => {
+      drawRef.current();
+      if (!settled) settle();
+    });
+    // Belt and braces: if a style is still settling (sprites/glyphs) when the
+    // route effect first runs, repaint as soon as the style is usable again.
+    map.on("styledata", () => { try { if (!map.getSource("route")) drawRef.current(); } catch {} });
+    map.on("idle", () => drawRef.current());
+    timer = window.setTimeout(() => { if (!settled) fallback(); }, 6000);
 
     // Soft rails: pan and zoom freely, then glide back if the view rests away from the route.
     map.on("moveend", () => {
@@ -88,7 +109,13 @@ function MapView({ route, buses, pos, sel, onSelect, focus }: Props) {
     });
     ro.observe(box.current!);
     mapRef.current = map;
-    return () => { clearTimeout(t); ro.disconnect(); map.remove(); mapRef.current = null; pins.current.clear(); };
+    return () => {
+      clearTimeout(timer);
+      ro.disconnect();
+      map.remove();
+      mapRef.current = null;
+      pins.current.clear();
+    };
   }, []);
 
   // ---- route line + start/end -------------------------------------------------
@@ -96,21 +123,36 @@ function MapView({ route, buses, pos, sel, onSelect, focus }: Props) {
     const map = mapRef.current; if (!map || !ready) return;
     const line: LL[] = (route.geo || []).map(([la, lo]: number[]) => [lo, la]);
     lineRef.current = line;
-    const data: any = { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: line } };
+    if (line.length < 2) { drawRef.current = () => {}; return; }
     const color = ROUTE_COLOR[route.code] || "#2563eb";
-    const src = map.getSource("route") as maplibregl.GeoJSONSource | undefined;
-    if (src) src.setData(data);
-    else {
-      map.addSource("route", { type: "geojson", data });
-      const before = map.getStyle().layers.find(l => l.type === "symbol")?.id;   // keep street names above the route
-      map.addLayer({ id: "route-casing", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#fff", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 5, 16, 15] } }, before);
-      map.addLayer({ id: "route-line", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": color, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3, 16, 9] } }, before);
-    }
-    map.setPaintProperty("route-line", "line-color", color);
+    const data: any = { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: line } };
+    dataRef.current = data;
+
+    const draw = () => {
+      // Do not gate on isStyleLoaded(): right after the first style.load the
+      // style can still report "not loaded" while sprites/glyphs resolve, and
+      // gating there is what used to leave the route missing.
+      if (!map.getStyle()) return;
+      try {
+        const src = map.getSource("route") as maplibregl.GeoJSONSource | undefined;
+        if (!src) map.addSource("route", { type: "geojson", data });
+        else if (dataRef.current !== data) src.setData(data);
+        const before = map.getStyle().layers.find(l => l.type === "symbol")?.id;   // street names stay above
+        if (!map.getLayer("route-casing"))
+          map.addLayer({ id: "route-casing", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" },
+            paint: { "line-color": "#fff", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 5, 16, 15] } }, before);
+        if (!map.getLayer("route-line"))
+          map.addLayer({ id: "route-line", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" },
+            paint: { "line-color": color, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3, 16, 9] } }, before);
+        map.setPaintProperty("route-line", "line-color", color);
+      } catch { /* style was replaced mid-call; the next style event repaints */ }
+    };
+    drawRef.current = draw;
+    draw();
+    // First paint can race the style's sprite/glyph load; try once more next frame.
+    requestAnimationFrame(draw);
+
     ends.current.forEach(m => m.remove()); ends.current = [];
-    if (line.length < 2) return;
     const startName = (route.name || "").split(" to ")[0] || "Start";
     [[line[0], startName, "end-dot"], [line[line.length - 1], route.to_stop || "End", "end-dot end-dot-fill"]].forEach(([ll, name, cls]: any) => {
       const el = dotEl(cls); el.style.setProperty("--c", color); el.setAttribute("title", name);
@@ -123,9 +165,9 @@ function MapView({ route, buses, pos, sel, onSelect, focus }: Props) {
     map.fitBounds(b, { padding: PAD, animate: false });
     fit.current = { zoom: map.getZoom(), center: map.getCenter() };
     map.setMinZoom(fit.current.zoom);
-  }, [ready, sv, route.code, route.geo]);
+  }, [ready, route.code, route.geo]);
 
-  // ---- bus pins: update in place, glide between estimates ---------------------
+  // ---- bus pins: glide between estimates, following the route ---------------
   useEffect(() => {
     const map = mapRef.current; if (!map || !ready) return;
     const seen = new Set<string>();
@@ -140,15 +182,21 @@ function MapView({ route, buses, pos, sel, onSelect, focus }: Props) {
         const m = new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat(to).addTo(map);
         p = { m, el, raf: 0, at: to }; pins.current.set(b.trip_id, p);
       } else if (p.at[0] !== to[0] || p.at[1] !== to[1]) {
-        const from = p.at, t0 = performance.now(), cur = p; cancelAnimationFrame(cur.raf); cur.at = to;
+        const from = p.at, t0 = performance.now(), cur = p;
+        cancelAnimationFrame(cur.raf); cur.at = to;
         const step = (t: number) => {
           const k = Math.min(1, (t - t0) / 1200), e = 1 - Math.pow(1 - k, 3);
-          cur.m.setLngLat([from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e]);
+          const raw: LL = [from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e];
+          // Snap the in-between frame to the road so the bus follows the route
+          // instead of cutting across corners between estimates.
+          const snap = nearestOnRoute(lineRef.current, raw);
+          cur.m.setLngLat(snap ? snap.lngLat : raw);
           if (k < 1) cur.raf = requestAnimationFrame(step);
         };
         cur.raf = requestAnimationFrame(step);
       }
-      p.el.firstElementChild!.classList.toggle("sel", b.trip_id === sel);
+      const btn = p.el.firstElementChild as HTMLElement | null;
+      btn?.classList.toggle("sel", b.trip_id === sel);
       p.el.style.zIndex = b.trip_id === sel ? "5" : "1";
     }
     pins.current.forEach((p, id) => { if (!seen.has(id)) { cancelAnimationFrame(p.raf); p.m.remove(); pins.current.delete(id); } });
