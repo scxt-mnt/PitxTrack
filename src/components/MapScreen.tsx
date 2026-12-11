@@ -43,6 +43,20 @@ export default function MapScreen({ route, auto, snap, pos, locOn, requestLoc, t
     if (locOn && me) go(); else requestLoc().then(() => setTimeout(go, 800)).catch(() => {});
   };
   const done = () => { setFlow(null); onBack(); };
+  const shareNow = async () => {
+    if (!b) return;
+    try {
+      const P = (window as any).PITX;
+      if (mine && (S === "SHARING_LOCATION" || S === "LOCATION_SHARING_PAUSED")) { setFlow("sharing"); return; }
+      if (!mine) {
+        if (!P || !P.ready) throw new Error("The backend is not connected.");
+        await P.join(route, b.label, "ON_BOARD");
+      } else if (S === "WAITING_TO_BOARD") {
+        await transition("WAITING_TO_BOARD", "ON_BOARD");
+      }
+      setFlow("intro");
+    } catch (e: any) { alert("Could not start sharing: " + ((e && e.message) || e)); }
+  };
 
   const iconBtn = "w-11 h-11 rounded-full grid place-items-center shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600";
 
@@ -103,7 +117,10 @@ export default function MapScreen({ route, auto, snap, pos, locOn, requestLoc, t
             </p>
             {distTo(b) != null && <p className="text-sm text-slate-600 mt-1">{fmtDist(distTo(b))} from you in a straight line.</p>}
             <p className="text-xs text-slate-500 mt-2">Crowdsourced estimate. Not official PITX tracking.</p>
-            <button onClick={() => setFlow("detail")} className="mt-3 w-full h-11 rounded-full bg-blue-600 text-white font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">Bus details</button>
+            <button onClick={shareNow} className="mt-3 w-full h-12 rounded-full bg-green-600 hover:bg-green-700 text-white font-semibold flex items-center justify-center gap-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M3 11l18-8-8 18-2-8-8-2z" /></svg>
+              {mine && (S === "SHARING_LOCATION" || S === "LOCATION_SHARING_PAUSED") ? "Manage location sharing" : "Share my location"}
+            </button>
           </div>)}
 
         {rows.length === 0 && <p className="py-8 text-center text-sm text-slate-500">No buses on this route yet. Check back soon.</p>}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import MapScreen from "./components/MapScreen";
+import InAppBanner from "./components/InAppBanner";
 import { Home, StatusScreen } from "./ui/screens.js";
 import { haversine, useBackend, useGeolocation } from "./ui/shared.js";
 import { judgeFix, OFF_ROUTE_STRIKES, ARRIVE_STRIKES, ARRIVE_AUTO_END_MS, ARRIVE_SNOOZE_MS } from "./lib/tripGuard";
@@ -142,6 +143,7 @@ export default function App() {
             </div>
           </div>
         )}
+        <InAppBanner />
       </div>
     </div>
   );
