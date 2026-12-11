@@ -45,6 +45,13 @@ const arrowImage = () => {
   return x.getImageData(0, 0, 32, 32);
 };
 
+// Faint wake behind each bus: its last few estimated positions.
+const TRAIL_POINTS = 10;
+const trailJSON = (t: Map<string, LL[]>): any => ({
+  type: "FeatureCollection",
+  features: [...t.values()].filter(p => p.length > 1).map(p => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: p } })),
+});
+
 type Pin = { m: maplibregl.Marker; el: HTMLElement; raf: number; at: LL };
 
 type Props = { route: any; buses: any[]; pos: any; sel: string | null; onSelect: (id: string) => void; focus: Focus };
@@ -57,6 +64,7 @@ function MapView({ route, buses, pos, sel, onSelect, focus }: Props) {
   const boundsRef = useRef<maplibregl.LngLatBounds | null>(null);
   const fit = useRef<{ zoom: number; center: maplibregl.LngLat | null }>({ zoom: 0, center: null });
   const pins = useRef(new Map<string, Pin>());
+  const trails = useRef(new Map<string, LL[]>());
   const ends = useRef<maplibregl.Marker[]>([]);
   const meM = useRef<maplibregl.Marker | null>(null);
   // The current route painter lives here so the map can repaint after a style
@@ -166,6 +174,10 @@ function MapView({ route, buses, pos, sel, onSelect, focus }: Props) {
         if (!map.getLayer("route-casing"))
           map.addLayer({ id: "route-casing", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" },
             paint: { "line-color": "#fff", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 5, 16, 15] } }, before);
+        if (!map.getSource("trails")) map.addSource("trails", { type: "geojson", data: trailJSON(trails.current) });
+        if (!map.getLayer("bus-trails"))
+          map.addLayer({ id: "bus-trails", type: "line", source: "trails", layout: { "line-cap": "round", "line-join": "round" },
+            paint: { "line-color": color, "line-opacity": 0.35, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 8, 16, 24] } }, before);
         if (!map.getLayer("route-line"))
           map.addLayer({ id: "route-line", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" },
             paint: { "line-color": color, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3, 16, 9] } }, before);
@@ -206,6 +218,10 @@ function MapView({ route, buses, pos, sel, onSelect, focus }: Props) {
       if (b.latitude == null || b.longitude == null) continue;
       seen.add(b.trip_id);
       const to: LL = [b.longitude, b.latitude];
+      const tr = trails.current.get(b.trip_id) || [], last = tr[tr.length - 1];
+      if (!last || Math.abs(last[0] - to[0]) > 1e-5 || Math.abs(last[1] - to[1]) > 1e-5) {
+        tr.push(to); if (tr.length > TRAIL_POINTS) tr.shift(); trails.current.set(b.trip_id, tr);
+      }
       let p = pins.current.get(b.trip_id);
       if (!p) {
         const el = pinEl(b.code, b.label, ROUTE_COLOR[b.code] || "#2563eb");
@@ -213,10 +229,14 @@ function MapView({ route, buses, pos, sel, onSelect, focus }: Props) {
         const m = new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat(to).addTo(map);
         p = { m, el, raf: 0, at: to }; pins.current.set(b.trip_id, p);
       } else if (p.at[0] !== to[0] || p.at[1] !== to[1]) {
-        const from = p.at, t0 = performance.now(), cur = p;
+        // Start from where the pin is drawn right now, so an unfinished glide never jumps back.
+        const now = p.m.getLngLat(), from: LL = [now.lng, now.lat], t0 = performance.now(), cur = p;
         cancelAnimationFrame(cur.raf); cur.at = to;
+        const fb = cur.el.firstElementChild as HTMLElement | null;
+        if (fb) { fb.classList.remove("fresh"); void fb.offsetWidth; fb.classList.add("fresh"); }
         const step = (t: number) => {
-          const k = Math.min(1, (t - t0) / 1200), e = 1 - Math.pow(1 - k, 3);
+          // About the poll interval, so the bus keeps moving until the next update arrives.
+          const k = Math.min(1, (t - t0) / 2800), e = k * (2 - k);
           const raw: LL = [from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e];
           // Snap the in-between frame to the road so the bus follows the route
           // instead of cutting across corners between estimates.
@@ -234,6 +254,8 @@ function MapView({ route, buses, pos, sel, onSelect, focus }: Props) {
       p.el.style.zIndex = b.trip_id === sel ? "5" : "1";
     }
     pins.current.forEach((p, id) => { if (!seen.has(id)) { cancelAnimationFrame(p.raf); p.m.remove(); pins.current.delete(id); } });
+    trails.current.forEach((_, id) => { if (!seen.has(id)) trails.current.delete(id); });
+    try { (map.getSource("trails") as maplibregl.GeoJSONSource | undefined)?.setData(trailJSON(trails.current)); } catch {}
   }, [ready, buses, sel]);
 
   // ---- my location (blue dot) -------------------------------------------------
