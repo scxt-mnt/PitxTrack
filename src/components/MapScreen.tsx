@@ -56,11 +56,11 @@ export default function MapScreen({ route, auto, snap, pos, locOn, requestLoc, t
           <button onClick={onBack} aria-label="Back" className={iconBtn}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
           </button>
-          <div className="flex-1 flex gap-2 justify-center" role="tablist">
+          <div className="flex-1 flex gap-1 justify-center" role="tablist">
             {Object.keys(snap.routes).map(id => {
               const c = (ROUTE_COLOR as any)[id] || "#2563eb", on = id === route;
               return <button key={id} role="tab" aria-selected={on} onClick={() => id !== route && onRoute(id)}
-                className="h-10 min-w-[64px] px-4 rounded-lg font-bold text-sm transition focus-visible:outline focus-visible:outline-2"
+                className="h-10 min-w-[46px] px-2 rounded-lg font-bold text-xs transition focus-visible:outline focus-visible:outline-2"
                 style={{ background: on ? c : c + "22", color: on ? "#fff" : c }}>{id}</button>;
             })}
           </div>

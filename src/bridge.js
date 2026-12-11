@@ -6,24 +6,51 @@ window.supabase = { createClient };
    source: if the backend is unreachable the UI shows that state.
    ========================================================================== */
 const ROUTE_GEO = {
-  C5: [[14.509501,120.991495],[14.507287,120.990859],[14.508095,120.988648],[14.513006,120.990205],[14.517141,120.990731],[14.517451,120.992743],[14.516935,120.997126],[14.516883,121.000315],[14.516705,121.001118],[14.524185,121.000823],[14.52712,120.999739],[14.528272,121.001984],[14.527827,121.004897],[14.529455,121.004818],[14.533539,121.003629],[14.537693,121.003314],[14.539052,121.013155],[14.539741,121.015283],[14.540957,121.01802],[14.542693,121.020539],[14.561604,121.042965],[14.563096,121.044176],[14.564691,121.04499],[14.570941,121.046763],[14.572503,121.047463],[14.58229,121.054443],[14.583961,121.055431],[14.592651,121.058475],[14.592753,121.058621],[14.592805,121.058877],[14.589069,121.063272],[14.588663,121.064302],[14.589788,121.08085],[14.590653,121.085816],[14.589152,121.102503],[14.587576,121.109144],[14.586498,121.114875],[14.578068,121.141774],[14.577511,121.143155],[14.577973,121.144331],[14.579425,121.145599],[14.579785,121.146929],[14.580829,121.147443],[14.581325,121.147929],[14.581601,121.149464],[14.58186,121.149882],[14.584195,121.152202],[14.584659,121.152979],[14.585941,121.152981],[14.586456,121.153394],[14.586804,121.154156],[14.586631,121.155965],[14.586855,121.158592],[14.586774,121.160997],[14.586247,121.164046],[14.586884,121.165146],[14.58771,121.165729],[14.587922,121.166116],[14.5877,121.16731],[14.586922,121.16829],[14.586844,121.168791],[14.587468,121.170617],[14.587829,121.173978],[14.587691,121.176235],[14.587488,121.17644]],
-  C6: [[14.587488,121.17644],[14.587691,121.176235],[14.587829,121.173978],[14.587468,121.170617],[14.586844,121.168791],[14.586922,121.16829],[14.5877,121.16731],[14.587922,121.166116],[14.58771,121.165729],[14.586884,121.165146],[14.586247,121.164046],[14.586774,121.160997],[14.586855,121.158592],[14.586631,121.155965],[14.586804,121.154156],[14.586456,121.153394],[14.585941,121.152981],[14.584659,121.152979],[14.584195,121.152202],[14.58186,121.149882],[14.581601,121.149464],[14.581325,121.147929],[14.580829,121.147443],[14.579785,121.146929],[14.579425,121.145599],[14.577973,121.144331],[14.577511,121.143155],[14.578068,121.141774],[14.586498,121.114875],[14.587576,121.109144],[14.589152,121.102503],[14.590653,121.085816],[14.589788,121.08085],[14.588663,121.064302],[14.589069,121.063272],[14.592805,121.058877],[14.592753,121.058621],[14.592651,121.058475],[14.583961,121.055431],[14.58229,121.054443],[14.572503,121.047463],[14.570941,121.046763],[14.564691,121.04499],[14.563096,121.044176],[14.561604,121.042965],[14.542693,121.020539],[14.540957,121.01802],[14.539741,121.015283],[14.539052,121.013155],[14.537693,121.003314],[14.533539,121.003629],[14.529455,121.004818],[14.527827,121.004897],[14.528272,121.001984],[14.52712,120.999739],[14.524185,121.000823],[14.516705,121.001118],[14.516883,121.000315],[14.516935,120.997126],[14.517451,120.992743],[14.517141,120.990731],[14.513006,120.990205],[14.508095,120.988648],[14.507287,120.990859],[14.509501,120.991495]]
+  C5: [[14.509501,120.991495],[14.507287,120.990859],[14.508095,120.988648],[14.513006,120.990205],[14.517141,120.990731],[14.517451,120.992743],[14.516935,120.997126],[14.516883,121.000315],[14.516705,121.001118],[14.524185,121.000823],[14.52712,120.999739],[14.528272,121.001984],[14.527827,121.004897],[14.529455,121.004818],[14.533539,121.003629],[14.537693,121.003314],[14.539052,121.013155],[14.539741,121.015283],[14.540957,121.01802],[14.542693,121.020539],[14.561604,121.042965],[14.563096,121.044176],[14.564691,121.04499],[14.570941,121.046763],[14.572503,121.047463],[14.58229,121.054443],[14.583961,121.055431],[14.592651,121.058475],[14.592753,121.058621],[14.592805,121.058877],[14.589069,121.063272],[14.588663,121.064302],[14.589788,121.08085],[14.590653,121.085816],[14.589152,121.102503],[14.587576,121.109144],[14.586498,121.114875],[14.578068,121.141774],[14.577511,121.143155],[14.577973,121.144331],[14.579425,121.145599],[14.579785,121.146929],[14.580829,121.147443],[14.581325,121.147929],[14.581601,121.149464],[14.58186,121.149882],[14.584195,121.152202],[14.584659,121.152979],[14.585941,121.152981],[14.586456,121.153394],[14.586804,121.154156],[14.586631,121.155965],[14.586855,121.158592],[14.586774,121.160997],[14.586247,121.164046],[14.586884,121.165146],[14.58771,121.165729],[14.587922,121.166116],[14.5877,121.16731],[14.586922,121.16829],[14.586844,121.168791],[14.587468,121.170617],[14.587829,121.173978],[14.587691,121.176235],[14.587488,121.17644]]
 };
+
+/* ---- Route catalogue --------------------------------------------------------
+   C5  PITX -> Antipolo via BGC / C-5 / Pasig / Ortigas Ext   (unchanged)
+   C5R Antipolo -> PITX via the same corridor                  (was labelled "C6" before)
+   C6  PITX -> Antipolo via NAIA / Bicutan / C6 / Taytay       (Malanday Metrolink, from 5 Oct 2026)
+   C6R Antipolo -> PITX via the same corridor
+   The C6 line below follows the published stop list but its middle section is a
+   coarse hand-placed polyline. The database now holds the same line (see
+   migrate_routes_c5r_c6.sql). Once you replace it with a road-snapped one, set
+   approx:false on C6 and C6R below to remove the "route line approximate" note. */
+const _hav = (a, b) => {
+  const R = 6371000, r = x => x * Math.PI / 180;
+  const dLat = r(b[0] - a[0]), dLon = r(b[1] - a[1]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+};
+const _len = line => Math.round(line.slice(1).reduce((t, p, i) => t + _hav(line[i], p), 0));
+const C6_MID = [[14.5185,121.0125],[14.5215,121.0235],[14.5225,121.0340],[14.5200,121.0450],[14.5060,121.0485],[14.4960,121.0500],[14.4905,121.0590],[14.4980,121.0760],[14.5100,121.0930],[14.5220,121.1090],[14.5385,121.1245],[14.5530,121.1330],[14.5680,121.1400]];
+ROUTE_GEO.C5R = [...ROUTE_GEO.C5].reverse();
+ROUTE_GEO.C6 = [
+  ...ROUTE_GEO.C5.slice(0, 9),                                                   // PITX, Macapagal Blvd, Seaside Dr, NAIA Rd (shared with C5)
+  ...C6_MID,                                                                     // Andrews, Sales, Lawton, Bicutan, C6, Highway 2000, Taytay (approx)
+  ...ROUTE_GEO.C5.slice(ROUTE_GEO.C5.findIndex(p => p[0] === 14.584195))         // Ortigas Ave Taytay -> Antipolo (shared with C5)
+];
+ROUTE_GEO.C6R = [...ROUTE_GEO.C6].reverse();
+const ROUTE_ORDER = ["C5", "C5R", "C6", "C6R"];
 const ROUTE_META = {
-  C5: { name: "PITX to Antipolo", to_stop: "Antipolo", length_m: 28323 },
-  C6: { name: "Antipolo to PITX", to_stop: "PITX", length_m: 28323 }
+  C5:  { name: "PITX to Antipolo via C-5", to_stop: "Antipolo", length_m: 28323 },
+  C5R: { name: "Antipolo to PITX via C-5", to_stop: "PITX",     length_m: 28323 },
+  C6:  { name: "PITX to Antipolo via C6",  to_stop: "Antipolo", length_m: _len(ROUTE_GEO.C6), approx: true },
+  C6R: { name: "Antipolo to PITX via C6",  to_stop: "PITX",     length_m: _len(ROUTE_GEO.C6), approx: true }
 };
 window.PITX = (() => {
-  // Either paste the two values here, or open the page once with
-  // ?supabase=https://YOUR.supabase.co&key=YOUR_ANON_KEY (saved in localStorage).
-  const lsGet = k => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
-  const qs = new URLSearchParams(location.search);
-  if (qs.get("supabase")) { try { localStorage.setItem("pitx.supabase.url", qs.get("supabase")); } catch {} }
-  if (qs.get("key")) { try { localStorage.setItem("pitx.supabase.key", qs.get("key")); } catch {} }
+  // Backend config is fixed at build time. It used to be overridable with
+  // ?supabase=...&key=... (saved to localStorage), which let a crafted link send
+  // this device's token and GPS reports to someone else's server. To use another
+  // project, change the two values below and rebuild.
   const CONFIG = {
-    url: qs.get("supabase") || lsGet("pitx.supabase.url") || "https://arqdvybxxircleebsqwb.supabase.co",
-    anonKey: qs.get("key") || lsGet("pitx.supabase.key") || "sb_publishable_as0dUvbCnWvWmiG6ZZM4iA_R-lP8d2d"
+    url: "https://arqdvybxxircleebsqwb.supabase.co",
+    anonKey: "sb_publishable_as0dUvbCnWvWmiG6ZZM4iA_R-lP8d2d"
   };
+  // Remove any override that an earlier build (or a crafted link) already saved.
+  try { localStorage.removeItem("pitx.supabase.url"); localStorage.removeItem("pitx.supabase.key"); } catch {}
   const TOKEN_KEY = "pitx.device.token";
 
   const S = { sb:null, ready:false, error:"", configured:!!(CONFIG.url && CONFIG.anonKey),
@@ -96,9 +123,14 @@ window.PITX = (() => {
         name: m.name || r.name,
         to_stop: m.to_stop || r.to_stop,
         geo: ROUTE_GEO[r.code] || [],
-        length_m: m.length_m ?? null
+        length_m: m.length_m ?? null,
+        approx: !!m.approx
       };
     }
+    const ordered = {};
+    for (const c of ROUTE_ORDER) if (S.routes[c]) ordered[c] = S.routes[c];
+    for (const c of Object.keys(S.routes)) if (!ordered[c]) ordered[c] = S.routes[c];
+    S.routes = ordered;
     S.trips = trips || [];
     S.tripById = {};
     for (const t of S.trips) S.tripById[t.id] = t;

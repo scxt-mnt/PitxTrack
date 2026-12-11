@@ -11,13 +11,21 @@ const PAD = { top: 84, bottom: PEEK + 24, left: 28, right: 28 };
 
 export type Focus = { kind: "bus" | "me" | "route"; id?: string; n: number } | null;
 
+// The label comes from the database, so it is only ever set as text / attribute,
+// never parsed as HTML. The SVG markup below is static (colour comes from --c).
+const PIN_SVG = `<svg width="38" height="46" viewBox="0 0 38 46"><path d="M19 2a16 16 0 0 1 16 16c0 11-16 26-16 26S3 29 3 18A16 16 0 0 1 19 2z" fill="var(--c)" stroke="#fff" stroke-width="2.5"/></svg>
+    <svg class="glyph" width="20" height="20" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M6 2h12a4 4 0 0 1 4 4v10a2 2 0 0 1-2 2h-1.2v1.7a1.4 1.4 0 0 1-2.8 0V18H8v1.7a1.4 1.4 0 0 1-2.8 0V18H4a2 2 0 0 1-2-2V6a4 4 0 0 1 4-4z"/><rect x="4" y="5.5" width="16" height="4.2" rx="1.2" fill="var(--c)"/><circle cx="7.3" cy="14.2" r="1.1" fill="var(--c)"/><circle cx="16.7" cy="14.2" r="1.1" fill="var(--c)"/></svg>`;
 const pinEl = (code: string, label: string, color: string) => {
   const root = document.createElement("div");
   root.style.setProperty("--c", color);
-  root.innerHTML = `<button class="pin" aria-label="Bus ${label}"><span class="ring"></span>
-    <span class="tag">${label}</span>
-    <svg width="38" height="46" viewBox="0 0 38 46"><path d="M19 2a16 16 0 0 1 16 16c0 11-16 26-16 26S3 29 3 18A16 16 0 0 1 19 2z" fill="${color}" stroke="#fff" stroke-width="2.5"/></svg>
-    <svg class="glyph" width="20" height="20" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M6 2h12a4 4 0 0 1 4 4v10a2 2 0 0 1-2 2h-1.2v1.7a1.4 1.4 0 0 1-2.8 0V18H8v1.7a1.4 1.4 0 0 1-2.8 0V18H4a2 2 0 0 1-2-2V6a4 4 0 0 1 4-4z"/><rect x="4" y="5.5" width="16" height="4.2" rx="1.2" fill="var(--c)"/><circle cx="7.3" cy="14.2" r="1.1" fill="var(--c)"/><circle cx="16.7" cy="14.2" r="1.1" fill="var(--c)"/></svg></button>`;
+  const btn = document.createElement("button");
+  btn.className = "pin";
+  btn.setAttribute("aria-label", "Bus " + label);
+  const ring = document.createElement("span"); ring.className = "ring";
+  const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = label;
+  btn.append(ring, tag);
+  btn.insertAdjacentHTML("beforeend", PIN_SVG);
+  root.appendChild(btn);
   return root;
 };
 const dotEl = (cls: string, text?: string) => {

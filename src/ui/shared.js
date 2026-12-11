@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import htm from "htm";
 export const html = htm.bind(React.createElement);
 export const BLUE = "#2563eb";
-export const ROUTE_COLOR = {C5:"#2563eb", C6:"#0d9488"};
+export const ROUTE_COLOR = {C5:"#2563eb", C5R:"#4f46e5", C6:"#0d9488", C6R:"#be185d"};
 
 export const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600";
 export const btn = "w-full h-12 rounded-full font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 transition "+focus;

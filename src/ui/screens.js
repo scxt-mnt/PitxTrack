@@ -43,10 +43,10 @@ export function Home({snap, onOpen}){
         return html`
         <button key=${id} onClick=${()=>onOpen(id)} className=${"w-full text-left rounded-2xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md hover:border-blue-300 transition "+focus}>
           <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl text-white grid place-items-center text-xl font-bold" style=${{background:ROUTE_COLOR[id]||BLUE}}>${id}</div>
+            <div className="w-14 h-14 rounded-2xl text-white grid place-items-center text-lg font-bold" style=${{background:ROUTE_COLOR[id]||BLUE}}>${id}</div>
             <div className="flex-1 min-w-0">
               <p className="font-semibold truncate">${r.name || "PITX to "+r.to_stop}</p>
-              <p className="text-sm text-slate-500 mt-0.5">${buses.length} bus${buses.length===1?"":"es"} · ${c.waiting} waiting · ${c.sharing} sharing</p>
+              <p className="text-sm text-slate-500 mt-0.5">${buses.length} bus${buses.length===1?"":"es"} · ${c.waiting} waiting · ${c.sharing} sharing${r.approx?" · route line approximate":""}</p>
             </div>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6"/></svg>
           </div>
