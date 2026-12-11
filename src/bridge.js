@@ -219,11 +219,12 @@ window.PITX = (() => {
       emit();
       return snapshot();
     }
-    if (S.sb) return snapshot();
+    if (S.sb && S.ready) return snapshot();   // a failed first connect can be retried
     try {
       S.sb = window.supabase.createClient(String(CONFIG.url).replace(/\/+$/, ""), CONFIG.anonKey, {
         auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-        global: { headers: { "x-device-token": token() } }
+        // cache:"no-store" stops in-app browsers (Messenger/Facebook) from replaying old GET responses.
+        global: { headers: { "x-device-token": token() }, fetch: (u, o) => window.fetch(u, { ...o, cache: "no-store" }) }
       });
       const { error } = await S.sb.rpc("register_device", { p_token: token() });
       if (error) throw error;
@@ -277,6 +278,7 @@ window.PITX = (() => {
       const { data, error } = await S.sb.rpc(name, args);
       if (error) throw error;
       if (data && data.id) S.session = data;
+      await Promise.allSettled([loadCounts(), loadBuses()]);   // show my own change in the counts right away
       emit();
       return data;
     } catch (e) {
@@ -315,6 +317,7 @@ window.PITX = (() => {
       if (error) throw error;
       const row = Array.isArray(data) ? data[0] : data;
       S.reportsSent += 1;
+      loadBuses().then(emit).catch(() => {});   // pull the new estimate without waiting for the next poll
       S.lastReport = {
         decision: row && row.decision ? String(row.decision) : "UNKNOWN",
         reason: row && row.reason ? String(row.reason) : "",

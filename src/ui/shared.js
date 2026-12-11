@@ -41,14 +41,26 @@ export function useBackend(){
   const [snap,setSnap] = useState(() => window.PITX ? PITX.snapshot() : EMPTY);
   useEffect(()=>{
     if(!window.PITX) return;
-    let alive = true;
+    let alive = true, busy = false;
     const push = s => { if(alive) setSnap(s || PITX.snapshot()); };
     const onChange = () => push();
+    // One request at a time. Retries the first connection if it failed, skips while the tab is hidden,
+    // and refreshes right away when the app comes back to the front or the network returns.
+    const tick = async () => {
+      if(busy || document.hidden) return;
+      busy = true;
+      try { push(PITX.ready ? await PITX.sync() : await PITX.init()); }
+      catch(e){ console.warn("[PITX] sync failed:", e); }
+      finally { busy = false; }
+    };
     window.addEventListener("pitx:change", onChange);
-    PITX.init().then(push).catch(e=>console.warn("[PITX] init failed:", e));
-    const tick = () => PITX.sync().then(push).catch(()=>{});
-    const id = setInterval(tick, 5000);
-    return ()=>{ alive=false; clearInterval(id); window.removeEventListener("pitx:change", onChange); };
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("focus", tick);
+    window.addEventListener("online", tick);
+    tick();
+    const id = setInterval(tick, 3000);
+    return ()=>{ alive=false; clearInterval(id); window.removeEventListener("pitx:change", onChange);
+      document.removeEventListener("visibilitychange", tick); window.removeEventListener("focus", tick); window.removeEventListener("online", tick); };
   },[]);
   return snap;
 }
@@ -63,12 +75,19 @@ export function useGeolocation(on){
       setPos(p=>({...p,error:"This browser does not support geolocation."}));
       return;
     }
+    const onOk = p=>setPos({lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy,at:Date.now(),error:""});
     const id = navigator.geolocation.watchPosition(
-      p=>setPos({lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy,at:Date.now(),error:""}),
+      onOk,
       e=>setPos(p=>({...p,error:e.code===1?"Location permission denied.":(e.message||"Location unavailable.")})),
       {enableHighAccuracy:true, maximumAge:5000, timeout:20000}
     );
-    return ()=>navigator.geolocation.clearWatch(id);
+    // Browsers only call watchPosition when the position changes, so a bus stopped in traffic goes quiet
+    // and its reports stop. Ask again whenever no fix has arrived for ~10 s.
+    const ka = setInterval(()=>{
+      if(Date.now() - ref.current.at < 9000) return;
+      navigator.geolocation.getCurrentPosition(onOk, ()=>{}, {enableHighAccuracy:true, maximumAge:0, timeout:8000});
+    }, 10000);
+    return ()=>{ navigator.geolocation.clearWatch(id); clearInterval(ka); };
   }, [on]);
   return [pos, ref];
 }
