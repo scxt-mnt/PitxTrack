@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import MapScreen from "./components/MapScreen";
 import { Home, StatusScreen } from "./ui/screens.js";
 import { haversine, useBackend, useGeolocation } from "./ui/shared.js";
+import { judgeFix, OFF_ROUTE_STRIKES, ARRIVE_STRIKES, ARRIVE_AUTO_END_MS, ARRIVE_SNOOZE_MS } from "./lib/tripGuard";
 
 const PITX = () => (window as any).PITX;
 
@@ -11,8 +12,17 @@ export default function App() {
   const [locOn, setLocOn] = useState(false);
   const [pos, posRef] = useGeolocation(locOn) as [any, any];
   const restored = useRef(false);
+  const statusRef = useRef<string | null>(null);
+  const routeRef = useRef<any>(null);
+  const strikes = useRef({ off: 0, near: 0, snoozeUntil: 0 });
+  const arriveTimer = useRef<any>(null);
+  const hadSession = useRef(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [arrive, setArrive] = useState(false);
   const session = snap.session;
   const status = session ? session.status : null;
+  statusRef.current = status;
+  routeRef.current = session ? snap.routes[session.route] : null;
 
   const requestLoc = () => new Promise((resolve, reject) => {
     if (!navigator.geolocation) { reject(new Error("Geolocation is not supported by this browser.")); return; }
@@ -26,18 +36,60 @@ export default function App() {
     if (status === "SHARING_LOCATION" && PITX()) PITX().onTripChange({ s: "SHARING_LOCATION" }, { s: "LOCATION_SHARING_PAUSED" });
   };
 
-  // Submit real device coordinates while sharing; skip reports without a fresh fix.
+  const clearArrive = () => { clearTimeout(arriveTimer.current); arriveTimer.current = null; setArrive(false); };
+  const pauseSharing = (msg: string) => {
+    if (PITX()) PITX().onTripChange({ s: "SHARING_LOCATION" }, { s: "LOCATION_SHARING_PAUSED" });
+    setLocOn(false);
+    setNotice(msg);
+  };
+  const endTrip = async (msg?: string) => {
+    clearArrive();
+    try {
+      await PITX().onTripChange({ s: statusRef.current || "SHARING_LOCATION" }, { s: "TRIP_COMPLETED" });
+      if (msg) setNotice(msg);
+    } catch (e: any) { setNotice("Couldn't end the trip: " + ((e && e.message) || e)); }
+  };
+
+  // Submit real device coordinates while sharing. A fix is only sent if it still looks like
+  // someone riding this route: fixes that stay off the route line pause sharing, and
+  // reaching the end of the route asks whether the trip is over.
   useEffect(() => {
-    if (!session || session.status !== "SHARING_LOCATION" || !PITX()) return;
+    strikes.current.off = 0; strikes.current.near = 0;
+    if (!session || session.status !== "SHARING_LOCATION" || !PITX()) { clearArrive(); return; }
     const send = () => {
       const p = posRef.current;
       if (!p || !p.at || Date.now() - p.at > 30000) return;
+      const v = judgeFix(routeRef.current, p.lat, p.lon, p.accuracy);
+      if (v.kind === "skip") return;
+      if (v.kind === "off") {
+        if (++strikes.current.off >= OFF_ROUTE_STRIKES)
+          pauseSharing("You seem to have left the route, so location sharing was paused. Resume it if you're still on the bus.");
+        return;
+      }
+      strikes.current.off = 0;
       PITX().submitReport(p.lat, p.lon, p.accuracy);
+      if (v.nearEnd && Date.now() > strikes.current.snoozeUntil) {
+        if (++strikes.current.near >= ARRIVE_STRIKES && !arriveTimer.current) {
+          setArrive(true);
+          arriveTimer.current = setTimeout(() => endTrip("Your trip was ended automatically near the end of the route."), ARRIVE_AUTO_END_MS);
+        }
+      } else if (!v.nearEnd) {
+        strikes.current.near = 0;
+        if (arriveTimer.current) clearArrive();
+      }
     };
     send();
     const id = setInterval(send, 10000);
     return () => clearInterval(id);
   }, [session && session.id, session && session.status]);
+
+  // Once the trip is over, stop the phone's GPS as well.
+  useEffect(() => {
+    if (session) hadSession.current = true;
+    else if (hadSession.current) { hadSession.current = false; setLocOn(false); clearArrive(); }
+  }, [!!session]);
+  useEffect(() => () => clearTimeout(arriveTimer.current), []);
+  useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(null), 12000); return () => clearTimeout(t); }, [notice]);
 
   useEffect(() => { if (session && session.status === "SHARING_LOCATION") setLocOn(true); }, [session && session.id, session && session.status]);
 
@@ -74,6 +126,22 @@ export default function App() {
             requestLoc={requestLoc} turnOffLoc={turnOffLoc} onRoute={(r: string) => setV({ n: "map", route: r })} onBack={() => setV({ n: "home" })} />
           : v.n === "status" ? <StatusScreen route={v.route} routeInfo={snap.routes[v.route] || { name: "" }} onPick={pick} onBack={() => setV({ n: "home" })} />
           : <Home snap={snap} onOpen={open} />}
+        {notice && (
+          <div role="status" className="absolute top-3 inset-x-3 z-50 rounded-2xl bg-slate-900 text-white text-sm p-3 shadow-lg flex items-start gap-3">
+            <span className="flex-1">{notice}</span>
+            <button onClick={() => setNotice(null)} className="font-semibold shrink-0">OK</button>
+          </div>
+        )}
+        {arrive && (
+          <div role="alertdialog" aria-label="Trip finished?" className="absolute inset-x-3 bottom-3 z-50 rounded-2xl bg-white shadow-2xl border border-slate-200 p-4">
+            <p className="font-semibold">You're near the end of the route. Has your trip finished?</p>
+            <p className="text-xs text-slate-500 mt-1">If you don't answer, sharing stops by itself in 3 minutes.</p>
+            <div className="flex gap-2 mt-3">
+              <button onClick={() => endTrip("Trip ended. Location sharing has stopped.")} className="flex-1 h-11 rounded-full bg-blue-600 text-white font-semibold">End trip</button>
+              <button onClick={() => { strikes.current.snoozeUntil = Date.now() + ARRIVE_SNOOZE_MS; strikes.current.near = 0; clearArrive(); }} className="flex-1 h-11 rounded-full bg-slate-100 text-slate-700 font-semibold">Still riding</button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
