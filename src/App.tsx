@@ -127,7 +127,7 @@ export default function App() {
         {v.n === "map" ? <MapScreen key={v.route} route={v.route} auto={v.auto} snap={snap} pos={pos} locOn={locOn}
             requestLoc={requestLoc} turnOffLoc={turnOffLoc} onRoute={(r: string) => setV({ n: "map", route: r })} onBack={() => setV({ n: "home" })} />
           : v.n === "status" ? <StatusScreen route={v.route} routeInfo={snap.routes[v.route] || { name: "" }} onPick={pick} onBack={() => setV({ n: "home" })} />
-          : <div className="h-full flex flex-col bg-white"><div className="flex-1 min-h-0"><Home snap={snap} onOpen={open} /></div><div className="shrink-0 pt-3"><InstallPrompt /></div></div>}
+          : <Home snap={snap} onOpen={open} />}
         {notice && (
           <div role="status" className="absolute top-3 inset-x-3 z-50 rounded-2xl bg-slate-900 text-white text-sm p-3 shadow-lg flex items-start gap-3">
             <span className="flex-1">{notice}</span>
@@ -144,6 +144,7 @@ export default function App() {
             </div>
           </div>
         )}
+        {v.n === "home" && <InstallPrompt />}
         <InAppBanner />
       </div>
     </div>
