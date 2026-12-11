@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { MAIN_STYLE, FALLBACK_STYLE } from "../lib/mapStyle";
-import { nearestOnRoute, metersPerPx, LL } from "../lib/geo";
+import { nearestOnRoute, bearingAt, metersPerPx, LL } from "../lib/geo";
 import { ROUTE_COLOR } from "../ui/shared.js";
 
 export const PEEK = 210;           // visible height of the collapsed bottom sheet (px)
@@ -25,12 +25,24 @@ const pinEl = (code: string, label: string, color: string) => {
   const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = label;
   btn.append(ring, tag);
   btn.insertAdjacentHTML("beforeend", PIN_SVG);
+  const dir = document.createElement("span"); dir.className = "dir";
+  dir.insertAdjacentHTML("beforeend", '<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 19-8-4.5L4 21z" fill="#fff"/></svg>');
+  btn.appendChild(dir);
   root.appendChild(btn);
   return root;
 };
 const dotEl = (cls: string, text?: string) => {
   const d = document.createElement("div");
   d.className = cls; if (text) d.textContent = text; return d;
+};
+
+// White chevron that MapLibre repeats along the route line, pointing the way buses travel (start -> end).
+const arrowImage = () => {
+  const c = document.createElement("canvas"); c.width = c.height = 32;
+  const x = c.getContext("2d")!;
+  x.lineWidth = 5; x.lineCap = "round"; x.lineJoin = "round"; x.strokeStyle = "#fff";
+  x.beginPath(); x.moveTo(11, 7); x.lineTo(22, 16); x.lineTo(11, 25); x.stroke();
+  return x.getImageData(0, 0, 32, 32);
 };
 
 type Pin = { m: maplibregl.Marker; el: HTMLElement; raf: number; at: LL };
@@ -152,6 +164,12 @@ function MapView({ route, buses, pos, sel, onSelect, focus }: Props) {
         if (!map.getLayer("route-line"))
           map.addLayer({ id: "route-line", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" },
             paint: { "line-color": color, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3, 16, 9] } }, before);
+        if (!map.hasImage("route-arrow")) map.addImage("route-arrow", arrowImage(), { pixelRatio: 2 });
+        if (!map.getLayer("route-arrows"))
+          map.addLayer({ id: "route-arrows", type: "symbol", source: "route",
+            layout: { "symbol-placement": "line", "symbol-spacing": 90, "icon-image": "route-arrow",
+              "icon-size": ["interpolate", ["linear"], ["zoom"], 8, 0.45, 16, 0.85],
+              "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-rotation-alignment": "map" } }, before);
         map.setPaintProperty("route-line", "line-color", color);
       } catch { /* style was replaced mid-call; the next style event repaints */ }
     };
@@ -203,6 +221,9 @@ function MapView({ route, buses, pos, sel, onSelect, focus }: Props) {
         };
         cur.raf = requestAnimationFrame(step);
       }
+      const dir = p.el.querySelector(".dir") as HTMLElement | null;
+      const br = bearingAt(lineRef.current, to);
+      if (dir) { dir.style.display = br == null ? "none" : ""; if (br != null) (dir.firstElementChild as HTMLElement).style.transform = `rotate(${br}deg)`; }
       const btn = p.el.firstElementChild as HTMLElement | null;
       btn?.classList.toggle("sel", b.trip_id === sel);
       p.el.style.zIndex = b.trip_id === sel ? "5" : "1";
